@@ -1,0 +1,135 @@
+name: Compilar Pyramid Launcher
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar base Zalith Launcher 2 (GPL-3.0)
+        run: git clone --depth 1 https://github.com/ZalithLauncher/ZalithLauncher2.git base
+      - name: Aplicar Pyramid Launcher
+        run: |
+          pip install -q pillow
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          import random
+          root = Path("base")
+          p = root/"ZalithLauncher/gradle.properties"; s = p.read_text()
+          s = s.replace("launcher_name=ZalithLauncher","launcher_name=PyramidLauncher")
+          s = s.replace("launcher_app_name=Zalith Launcher","launcher_app_name=Pyramid Launcher")
+          s = s.replace("launcher_short_name=ZL2","launcher_short_name=PL")
+          s = s.replace("launcher_version_code=200053","launcher_version_code=100")
+          s = s.replace("launcher_version_name=2.9.3","launcher_version_name=1.0-teste")
+          p.write_text(s)
+          b = root/"ZalithLauncher/build.gradle.kts"; s = b.read_text()
+          s = s.replace('applicationId = zalithPackageName','applicationId = "com.enzo.pyramidlauncher"')
+          s = s.replace('applicationIdSuffix = ".v2"','')
+          b.write_text(s)
+          t = root/"ZalithLauncher/src/main/java/com/movtery/zalithlauncher/setting/LauncherSettings.kt"
+          s = t.read_text()
+          s = s.replace("""        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ColorThemeType.DYNAMIC
+          else ColorThemeType.EMBERMIRE""","ColorThemeType.VERDANTFIELD")
+          t.write_text(s)
+          a = root/"ZalithLauncher/src/main/java/com/movtery/zalithlauncher/ZLApplication.kt"
+          s = a.read_text()
+          s = s.replace("            refreshContext(this)\n","""            refreshContext(this)
+              runCatching {
+                  val bg = PathManager.FILE_LAUNCHER_BACKGROUND
+                  if (!bg.exists()) {
+                      bg.parentFile?.mkdirs()
+                      assets.open("pyramid_background.png").use { input ->
+                          bg.outputStream().use { input.copyTo(it) }
+                      }
+                  }
+              }
+          """,1)
+          a.write_text(s)
+          from PIL import Image, ImageDraw
+          def icon(size):
+              img=Image.new("RGBA",(size,size),(0,0,0,0)); d=ImageDraw.Draw(img)
+              d.rounded_rectangle([0,0,size-1,size-1],radius=size*0.22,fill=(16,40,22,255))
+              cx=size/2; top=size*0.13; bot=size*0.87; half=size*0.37
+              for y in range(int(top),int(bot)):
+                  tt=(y-top)/(bot-top); w=half*tt
+                  d.line([(cx-w,y),(cx+w,y)],fill=(int(150-116*tt),int(230-110*tt),int(120-76*tt),255))
+              return img
+          res = root/"ZalithLauncher/src/main/res"
+          for dens,sz in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              im=icon(sz)
+              im.save(res/f"mipmap-{dens}/ic_launcher.webp")
+              im.save(res/f"mipmap-{dens}/ic_launcher_round.webp")
+          icon(512).save(root/"ZalithLauncher/src/main/ic_launcher-playstore.png")
+          icon(432).save(res/"drawable/ic_launcher_foreground.png")
+          fg = res/"drawable/ic_launcher_foreground.xml"
+          if fg.exists(): fg.unlink()
+          random.seed(42); W,H=1600,1000
+          img=Image.new("RGB",(W,H),(38,38,44)); d=ImageDraw.Draw(img); cell=50
+          for gy in range(H//cell):
+              for gx in range(W//cell):
+                  base_c=random.choice([(52,52,58),(46,46,52),(58,58,64),(42,42,48)])
+                  d.rectangle([gx*cell,gy*cell,(gx+1)*cell-2,(gy+1)*cell-2],fill=base_c)
+                  for _ in range(6):
+                      x=gx*cell+random.randint(4,cell-8); y=gy*cell+random.randint(4,cell-8)
+                      sz=random.randint(3,7); sh=random.randint(-12,12)
+                      d.rectangle([x,y,x+sz,y+sz],fill=tuple(max(0,min(255,v+sh)) for v in base_c))
+          for _ in range(26):
+              cx=random.randint(60,W-60); cy=random.randint(60,H-60)
+              for dx,dy in [(0,0),(26,10),(-22,14),(8,-24)]:
+                  x,y=cx+dx,cy+dy; r=random.randint(9,15)
+                  d.polygon([(x,y-r),(x+r,y),(x,y+r),(x-r,y)],fill=(110,235,235))
+                  d.polygon([(x,y-r//2),(x+r//2,y),(x,y+r//2),(x-r//2,y)],fill=(190,255,255))
+          img.save(root/"ZalithLauncher/src/main/assets/pyramid_background.png")
+          print("Pyramid aplicado")
+          PYEOF
+      - name: Baixar mods e shader 1.16.5
+        run: |
+          python3 - <<'PYEOF'
+          import json, urllib.request, urllib.parse, os
+          def get(url):
+              req=urllib.request.Request(url, headers={"User-Agent":"PyramidLauncher/1.0"})
+              return json.load(urllib.request.urlopen(req, timeout=60))
+          base="base/ZalithLauncher/src/main/assets/pyramid"
+          os.makedirs(base+"/mods",exist_ok=True); os.makedirs(base+"/shaderpacks",exist_ok=True)
+          def baixar(slug,pasta,loaders='["fabric"]'):
+              q=urllib.parse.urlencode({"loaders":loaders,"game_versions":'["1.16.5"]'})
+              vs=get(f"https://api.modrinth.com/v2/project/{slug}/version?{q}")
+              if not vs: print(slug,"nada"); return
+              f=vs[0]["files"][0]
+              urllib.request.urlretrieve(f["url"], f"{base}/{pasta}/{f['filename']}")
+              print("baixado",f["filename"])
+          for s in ["sodium","iris","fabric-api","lithium"]:
+              baixar(s,"mods")
+          baixar("makeup-breezy-shaders","shaderpacks",'["iris"]')
+          PYEOF
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android NDK
+        run: |
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)
+          if [ -z "$ndk" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;25.2.9519653" > /dev/null
+            ndk="$ANDROID_HOME/ndk/25.2.9519653"
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Compilar APK debug arm64
+        working-directory: base
+        run: |
+          chmod +x gradlew
+          ./gradlew ZalithLauncher:assembleDebug -Darch=arm64
+      - name: Publicar APK na release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0-teste
+          name: Pyramid Launcher 1.0 (teste)
+          body: |
+            Pyramid Launcher - launcher de Minecraft Java baseado no Zalith Launcher 2 (GPL-3.0).
+            Icone triangulo verde, tema verde grama, fundo caverna com diamantes.
+            Mods 1.16.5 prontos: Sodium, Iris, Lithium, Fabric API + shader leve MakeUp Breezy.
+          files: base/ZalithLauncher/build/outputs/apk/debug/*.apk
