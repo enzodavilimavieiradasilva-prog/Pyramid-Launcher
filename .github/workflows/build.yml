@@ -47,6 +47,23 @@ jobs:
                       }
                   }
               }
+              runCatching {
+                  val mc = java.io.File(PathManager.DIR_FILES_EXTERNAL, ".minecraft")
+                  for (pasta in listOf("mods", "shaderpacks")) {
+                      val destino = java.io.File(mc, pasta); destino.mkdirs()
+                      assets.list("pyramid/$pasta")?.forEach { nome ->
+                          val alvo = java.io.File(destino, nome)
+                          if (!alvo.exists()) assets.open("pyramid/$pasta/$nome").use { i ->
+                              alvo.outputStream().use { i.copyTo(it) }
+                          }
+                      }
+                  }
+                  val iris = java.io.File(mc, "config/iris.properties")
+                  if (!iris.exists()) {
+                      iris.parentFile?.mkdirs()
+                      iris.writeText("enableShaders=true\nshaderPack=MakeUp-Breezy-1.0.1.zip\n")
+                  }
+              }
           """,1)
           a.write_text(s)
           from PIL import Image, ImageDraw
@@ -126,8 +143,8 @@ jobs:
       - name: Publicar APK na release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0-teste
-          name: Pyramid Launcher 1.0 (teste)
+          tag_name: v1.1-teste
+          name: Pyramid Launcher 1.1 (teste)
           body: |
             Pyramid Launcher - launcher de Minecraft Java baseado no Zalith Launcher 2 (GPL-3.0).
             Icone triangulo verde, tema verde grama, fundo caverna com diamantes.
