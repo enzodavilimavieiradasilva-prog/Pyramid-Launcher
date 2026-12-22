@@ -1,4 +1,4 @@
-name: Compilar Pyramid Launcher (Mojo)
+name: Compilar Pyramid Launcher (Brasil)
 on:
   push:
     branches: [main]
@@ -7,834 +7,314 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Baixar base Mojo Launcher (LGPL-3.0)
-        run: git clone --depth 1 --branch v3_openjdk --recurse-submodules --shallow-submodules https://github.com/MojoLauncher/MojoLauncher.git base
-      - name: Baixar LTW (opcional)
-        uses: dawidd6/action-download-artifact@v6
-        continue-on-error: true
-        with:
-          repo: MojoLauncher/LTW
-          workflow: android.yml
-          workflow_conclusion: success
-          name: output-aar
-          path: base/app_mojo/libs
-      - name: Baixar Mesa (opcional)
-        uses: dawidd6/action-download-artifact@v6
-        continue-on-error: true
-        with:
-          repo: MojoLauncher/mesa-unified2
-          workflow: android.yml
-          workflow_conclusion: success
-          branch: mojo/26.3
-          name: mesa-aar
-          path: base/app_mojo/libs
+      - name: Baixar base BrasilLauncher (GPL-3.0)
+        run: git clone --depth 1 https://github.com/MatheusTGP/BrasilLauncher-Android.git base
       - name: Aplicar Pyramid Launcher
         run: |
           pip install -q pillow
           python3 - base <<'PYEOF'
-          #!/usr/bin/env python3
-          # Pyramid Launcher (base Mojo Launcher, LGPL-3.0) - aplica rebrand + tela de mods/shaders/texturas + skin offline.
-          # Uso: python3 pyramid_mojo_patch.py [pasta_raiz_do_mojo]
+          # Uso: python3 pyramid_brasil_patch.py [pasta_raiz_do_brasil]
+          import random
           import sys
           from pathlib import Path
 
           root = Path(sys.argv[1] if len(sys.argv) > 1 else "base")
-          app = root / "app_mojo"
-          java = app / "src/main/java/git/artdeell/mojo"
+          app = root / "BrasilLauncher"
+          java = app / "src/main/java"
           res = app / "src/main/res"
+          assets = app / "src/main/assets"
 
-          def patch(path, old, new, required=True):
+
+          def patch(path, old, new, count=1):
               s = path.read_text()
-              if old not in s:
-                  if required:
-                      raise SystemExit(f"PATCH FALHOU em {path}: nao achei: {old[:80]!r}")
-                  print("aviso: nao achei em", path, old[:60])
-                  return
-              path.write_text(s.replace(old, new, 1))
-              print("patch ok:", path.name)
+              assert old in s, f"nao achei em {path}: {old[:80]!r}"
+              path.write_text(s.replace(old, new, count))
+              print("patch", path.relative_to(root))
 
-          # 1) Nome do app
-          patch(res / "values/strings.xml",
-                '<string name="app_short_name">MJLauncher</string>',
-                '<string name="app_short_name">Pyramid Launcher</string>')
 
-          # 2) applicationId (namespace fica git.artdeell.mojo pra nao quebrar o codigo)
-          patch(app / "build.gradle",
-                'applicationId "git.artdeell.mjlaunch"',
-                'applicationId "com.enzo.pyramidlauncher"')
-          # debug sem sufixo .debug (instala por cima da versao anterior)
-          patch(app / "build.gradle", "applicationIdSuffix '.debug'", "", required=False)
-          # fundo do icone adaptativo verde-escuro
-          patch(res / "values/ic_launcher_background.xml", "#000000", "#102816", required=False)
+          # 1) Identidade: nome Pyramid (o pacote do codigo continua o original; so o applicationId muda)
+          p = app / "gradle.properties"
+          s = p.read_text()
+          s = s.replace("launcher_name=BrasilLauncher", "launcher_name=PyramidLauncher")
+          s = s.replace("launcher_app_name=BrasilLauncher", "launcher_app_name=Pyramid Launcher")
+          s = s.replace("launcher_version_code=1000001", "launcher_version_code=3000000")
+          s = s.replace("launcher_version_name=1.0.1", "launcher_version_name=3.0.0")
+          p.write_text(s)
+          print("patch gradle.properties")
 
-          # pacote/provider internos acompanham o novo applicationId
-          _b = (app / "build.gradle").read_text()
-          _b = _b.replace("git.artdeell.mjlaunch.debug", "com.enzo.pyramidlauncher")
-          _b = _b.replace("git.artdeell.mjlaunch", "com.enzo.pyramidlauncher")
-          (app / "build.gradle").write_text(_b)
-          print("pacote interno ok")
+          b = app / "build.gradle.kts"
+          patch(b, "applicationId = nameId", 'applicationId = "com.enzo.pyramidlauncher"')
+          patch(b, 'applicationIdSuffix = ".debug"', "// Pyramid: sem sufixo, atualiza por cima da versao anterior")
 
-          # 3) Icone: triangulo verde liso com degrade, fundo verde-escuro arredondado
+          patch(app / "src/main/AndroidManifest.xml", 'android:label="BrasilLauncher"',
+                'android:label="Pyramid Launcher"')
+
+          # 2) Icone: triangulo verde liso com degrade em fundo verde-escuro (vetor adaptativo + PNGs)
+          (res / "values/ic_launcher_background.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+              '    <color name="ic_launcher_background">#102816</color>\n</resources>\n')
+          (res / "drawable/ic_launcher_foreground.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <!-- Pyramid Launcher: triangulo verde liso com degrade -->
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M54,16 L92,92 L16,92 Z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient android:type="linear" android:startX="54" android:startY="16"
+                          android:endX="54" android:endY="92">
+                          <item android:offset="0" android:color="#96E678"/>
+                          <item android:offset="1" android:color="#22782C"/>
+                      </gradient>
+                  </aapt:attr>
+              </path>
+          </vector>
+          ''')
+          (res / "drawable/ic_launcher_monochrome.xml").write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M54,16 L92,92 L16,92 Z" android:fillColor="#FFFFFF"/>
+          </vector>
+          ''')
+
           from PIL import Image, ImageDraw
-          def icon(size, fundo=True):
-              img = Image.new("RGBA", (size, size), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
-              if fundo:
-                  d.rounded_rectangle([0, 0, size - 1, size - 1], radius=size * 0.22, fill=(16, 40, 22, 255))
-              cx = size / 2; top = size * 0.13; bot = size * 0.87; half = size * 0.37
+
+
+          def icon(size):
+              img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              d = ImageDraw.Draw(img)
+              d.rounded_rectangle([0, 0, size - 1, size - 1], radius=size * 0.22, fill=(16, 40, 22, 255))
+              cx = size / 2
+              top = size * 0.13
+              bot = size * 0.87
+              half = size * 0.37
               for y in range(int(top), int(bot)):
-                  tt = (y - top) / (bot - top); w = half * tt
-                  d.line([(cx - w, y), (cx + w, y)], fill=(int(150 - 116 * tt), int(230 - 110 * tt), int(120 - 76 * tt), 255))
+                  t = (y - top) / (bot - top)
+                  w = half * t
+                  d.line([(cx - w, y), (cx + w, y)],
+                         fill=(int(150 - 116 * t), int(230 - 110 * t), int(120 - 76 * t), 255))
               return img
 
+
           for dens, sz in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
-              pasta = res / f"mipmap-{dens}"
-              icon(sz).save(pasta / "ic_launcher.webp")
-              icon(sz).save(pasta / "ic_launcher_round.webp")
-              # foreground adaptativo: so o triangulo (fundo vem da cor), um pouco menor
-              fg = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
-              tri = icon(int(sz * 0.72), fundo=False)
-              fg.alpha_composite(tri, (int(sz * 0.14), int(sz * 0.14)))
-              fg.save(pasta / "ic_launcher_foreground.webp")
-          print("icones ok")
+              folder = res / f"mipmap-{dens}"
+              folder.mkdir(exist_ok=True)
+              icon(sz).save(folder / "ic_launcher.png")
+              icon(sz).save(folder / "ic_launcher_round.png")
+          print("icone gerado")
 
-          # 4) Activity nova: Mods, Shaders e Texturas + Skin offline
-          activity_java = r'''package git.artdeell.mojo.pyramid;
+          # 3) Foto de fundo: terra e grama (bloco estilo Minecraft, pixel art gerada por codigo)
+          def fundo_terra_grama(w=1920, h=1080):
+              random.seed(42)
+              cell = 24
+              img = Image.new("RGB", (w, h))
+              d = ImageDraw.Draw(img)
+              grass_h = int(h * 0.24)
+              greens = [(106, 176, 64), (95, 159, 53), (122, 193, 75), (86, 145, 48), (134, 204, 86)]
+              browns = [(134, 96, 67), (121, 85, 58), (146, 108, 77), (110, 76, 52), (156, 118, 84)]
+              darks = [(94, 65, 44), (82, 56, 38)]
+              for y in range(0, h, cell):
+                  for x in range(0, w, cell):
+                      if y < grass_h:
+                          # grama: verde vivo, escurecendo perto da terra
+                          base = random.choice(greens)
+                          shade = 1.0 - 0.25 * (y / grass_h)
+                          color = tuple(int(c * shade) for c in base)
+                      else:
+                          r = random.random()
+                          color = random.choice(darks) if r < 0.12 else random.choice(browns)
+                          # pedrinhas claras esparsas
+                          if r > 0.96:
+                              color = (168, 148, 128)
+                      d.rectangle([x, y, x + cell - 1, y + cell - 1], fill=color)
+              # franja da grama descendo sobre a terra (borda irregular do bloco)
+              for x in range(0, w, cell):
+                  depth = random.choice([0, 1, 1, 2, 2, 3])
+                  for i in range(depth):
+                      y = grass_h + i * cell
+                      d.rectangle([x, y, x + cell - 1, y + cell - 1], fill=random.choice(greens[1:4]))
+              # vinheta suave para o texto da Home continuar legivel
+              overlay = Image.new("L", (w, h), 0)
+              od = ImageDraw.Draw(overlay)
+              for i in range(160):
+                  od.rectangle([i, i, w - i, h - i], outline=int(90 * (1 - i / 160)))
+              black = Image.new("RGB", (w, h), (0, 0, 0))
+              return Image.composite(black, img, overlay)
 
-          import android.app.Activity;
-          import android.app.AlertDialog;
-          import android.content.Intent;
-          import android.database.Cursor;
-          import android.graphics.Bitmap;
-          import android.graphics.BitmapFactory;
-          import android.graphics.Color;
-          import android.net.Uri;
-          import android.os.Bundle;
-          import android.provider.OpenableColumns;
-          import android.view.ViewGroup;
-          import android.widget.Button;
-          import android.widget.EditText;
-          import android.widget.LinearLayout;
-          import android.widget.ScrollView;
-          import android.widget.TextView;
-          import android.widget.Toast;
 
-          import java.io.File;
-          import java.io.FileOutputStream;
-          import java.io.InputStream;
-          import java.io.OutputStream;
-          import java.net.URL;
-          import java.util.ArrayList;
-          import java.util.Arrays;
-          import java.util.List;
+          fundo = fundo_terra_grama()
+          (assets / "backgrounds").mkdir(parents=True, exist_ok=True)
+          fundo.save(assets / "backgrounds/terra_grama.png")
+          fundo.save(res / "drawable/home_background.jpg", quality=88)
+          print("fundo terra/grama gerado")
 
-          import git.artdeell.mojo.Tools;
-          import git.artdeell.mojo.authenticator.accounts.SkinHeadRenderer;
-          import git.artdeell.mojo.instances.Instance;
-          import git.artdeell.mojo.instances.Instances;
+          hb = java / "com/matheustgp/brasillauncher/home/HomeBackgrounds.kt"
+          patch(hb, 'private val BUNDLED = listOf("pedra_quebrada.png")',
+                'private val BUNDLED = listOf("terra_grama.png", "pedra_quebrada.png")')
+          patch(hb, 'private const val SEEDED_MARKER = ".bundled_v2"',
+                'private const val SEEDED_MARKER = ".bundled_v3"')
+          patch(hb, "fun isTintable(file: File?): Boolean = file != null && file.name in BUNDLED",
+                'fun isTintable(file: File?): Boolean = file != null && file.name == "pedra_quebrada.png"')
+
+          # 4) Padroes Pyramid: foto terra/grama, tema verde, renderizador Auto (MobileGlues nas versoes novas),
+          #    resolucao 80% (muito FPS a mais em tela grande, perda visual pequena) e RAM 3 GB em aparelho com 6 GB+
+          st = java / "com/matheustgp/brasillauncher/setting/AllSettings.kt"
+          patch(st, 'val renderer = StringSettingUnit("renderer", "opengles2")',
+                'val renderer = StringSettingUnit("renderer", "auto")')
+          patch(st, 'val resolutionRatio = IntSettingUnit("resolutionRatio", 100)',
+                'val resolutionRatio = IntSettingUnit("resolutionRatio", 80)')
+          patch(st, 'val homeBackground = StringSettingUnit("homeBackground", "")',
+                'val homeBackground = StringSettingUnit("homeBackground", "terra_grama.png")')
+          patch(st, 'val homeScenery = BooleanSettingUnit("homeScenery", true)',
+                'val homeScenery = BooleanSettingUnit("homeScenery", false)')
+          patch(st, 'val themeColor = StringSettingUnit("themeColor", "classic")',
+                'val themeColor = StringSettingUnit("themeColor", "green")')
+          patch(st, 'IntSettingUnit("allocation", LauncherPreferences.findBestRAMAllocation(ContextExecutor.getApplication()))',
+                'IntSettingUnit("allocation", if (Tools.getTotalDeviceMemory(ContextExecutor.getApplication()) >= 6144) 3072 '
+                'else LauncherPreferences.findBestRAMAllocation(ContextExecutor.getApplication()))')
+          patch(st, 'val javaArgs = StringSettingUnit("javaArgs", "")',
+                'val javaArgs = StringSettingUnit("javaArgs", "-XX:+UseG1GC -XX:MaxGCPauseMillis=50")')
+
+          # 5) options.txt padrao leve (so vale para instancia nova; nao sobrescreve escolha do usuario)
+          opt = assets / "options.txt"
+          s = opt.read_text()
+          for old, new in [("renderDistance:4", "renderDistance:6"),
+                           ("particles:1", "particles:2"),
+                           ("fancyGraphics:true", "fancyGraphics:false"),
+                           ("graphicsMode:1", "graphicsMode:0"),
+                           ("ao:2", "ao:0")]:
+              assert old in s, old
+              s = s.replace(old, new)
+          s += "entityShadows:false\nbiomeBlendRadius:0\nentityDistanceScaling:0.5\n"
+          opt.write_text(s)
+          print("options.txt leve")
+
+          # 6) Mods 1.16.5 seguros: so entram ao abrir Fabric 1.16.5 e saem ao abrir outra versao
+          pyramid_dir = java / "com/matheustgp/brasillauncher/pyramid"
+          pyramid_dir.mkdir(parents=True, exist_ok=True)
+          (pyramid_dir / "PyramidMods.kt").write_text(r'''package com.matheustgp.brasillauncher.pyramid
+
+          import android.content.Context
+          import com.matheustgp.brasillauncher.feature.version.Version
+          import java.io.File
 
           /**
-           * Pyramid Launcher: tela simples para colocar mods (.jar), shaders (.zip),
-           * texturas/resource packs (.zip) e skin da conta offline (arquivo PNG ou nome).
-           * Base: Mojo Launcher (LGPL-3.0).
+           * Pyramid Launcher: mods de desempenho da 1.16.5 (Sodium, Iris, Lithium, Fabric API + shader leve)
+           * que vem dentro do APK em assets/pyramid.
+           *
+           * Seguranca: eles SO sao copiados para a pasta do jogo ao abrir uma versao Fabric 1.16.5. Ao abrir
+           * qualquer outra versao, os arquivos que nos colocamos (registrados no marcador) sao removidos da
+           * pasta, para mod de 1.16.5 nunca carregar em versao errada e crashar o jogo sem log.
            */
-          public class PyramidModsActivity extends Activity {
-              private static final int REQ_MOD = 1;
-              private static final int REQ_SHADER = 2;
-              private static final int REQ_TEXTURE = 3;
-              private static final int REQ_SKIN = 4;
+          object PyramidMods {
+              private const val MARKER = ".pyramid_mods_1_16_5"
 
-              private LinearLayout mList;
-              private EditText mSkinName;
-
-              /** Pasta do jogo da instancia selecionada; se nao houver, a pasta compartilhada. */
-              public static File gameDir() {
-                  try {
-                      Instance instance = Instances.loadSelectedInstance();
-                      if (instance != null) return instance.getGameDirectory();
-                  } catch (Throwable ignored) {}
-                  return Instances.SHARED_DATA_DIRECTORY;
-              }
-
-              /** Copia os mods/shader 1.16.5 que vem dentro do APK (assets/pyramid) na primeira abertura. */
-              public static void installBundled(android.content.Context ctx) {
-                  List<File> alvos = new ArrayList<>();
-                  alvos.add(gameDir());
-                  alvos.add(Instances.SHARED_DATA_DIRECTORY);
-                  if (Tools.DIR_GAME_NEW != null) alvos.add(new File(Tools.DIR_GAME_NEW));
-                  for (File mc : alvos) {
-                      for (String pasta : new String[]{"mods", "shaderpacks"}) {
-                          try {
-                              File destino = new File(mc, pasta);
-                              destino.mkdirs();
-                              String[] nomes = ctx.getAssets().list("pyramid/" + pasta);
-                              if (nomes == null) continue;
-                              for (String nome : nomes) {
-                                  File alvo = new File(destino, nome);
-                                  if (alvo.exists()) continue;
-                                  try (InputStream in = ctx.getAssets().open("pyramid/" + pasta + "/" + nome);
-                                       OutputStream out = new FileOutputStream(alvo)) {
-                                      byte[] buf = new byte[8192]; int n;
-                                      while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+              fun beforeLaunch(context: Context, version: Version) {
+                  runCatching {
+                      val name = version.getVersionName().lowercase()
+                      val isTarget = name.contains("1.16.5") && name.contains("fabric")
+                      val gameDir = version.getGameDir()
+                      val marker = File(gameDir, MARKER)
+                      if (isTarget) {
+                          val installed = mutableListOf<String>()
+                          for (folder in listOf("mods", "shaderpacks")) {
+                              val dest = File(gameDir, folder).apply { mkdirs() }
+                              val names = context.assets.list("pyramid/$folder") ?: emptyArray()
+                              for (fileName in names) {
+                                  val target = File(dest, fileName)
+                                  if (!target.exists()) {
+                                      context.assets.open("pyramid/$folder/$fileName").use { input ->
+                                          target.outputStream().use { input.copyTo(it) }
+                                      }
                                   }
+                                  installed += "$folder/$fileName"
                               }
-                          } catch (Throwable ignored) {}
-                      }
-                      try {
-                          File iris = new File(mc, "config/iris.properties");
+                          }
+                          val iris = File(gameDir, "config/iris.properties")
                           if (!iris.exists()) {
-                              iris.getParentFile().mkdirs();
-                              try (FileOutputStream out = new FileOutputStream(iris)) {
-                                  out.write("enableShaders=true\nshaderPack=MakeUp-Breezy-1.0.1.zip\n".getBytes("UTF-8"));
+                              iris.parentFile?.mkdirs()
+                              val shader = context.assets.list("pyramid/shaderpacks")?.firstOrNull()
+                              if (shader != null) {
+                                  iris.writeText("enableShaders=true\nshaderPack=$shader\n")
                               }
                           }
-                      } catch (Throwable ignored) {}
-                  }
-              }
-
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  new Thread(() -> installBundled(this)).start();
-
-                  ScrollView scroll = new ScrollView(this);
-                  LinearLayout root = new LinearLayout(this);
-                  root.setOrientation(LinearLayout.VERTICAL);
-                  root.setPadding(48, 48, 48, 48);
-                  root.setBackgroundColor(Color.rgb(16, 40, 22));
-                  scroll.addView(root);
-
-                  TextView titulo = texto("Mods, Shaders e Texturas", 26, true);
-                  root.addView(titulo);
-                  root.addView(texto("Pasta do jogo: " + gameDir().getAbsolutePath(), 13, false));
-
-                  root.addView(botao("Adicionar MOD (.jar)", v -> escolher(REQ_MOD)));
-                  root.addView(botao("Adicionar SHADER (.zip)", v -> escolher(REQ_SHADER)));
-                  root.addView(botao("Adicionar TEXTURA / Resource Pack (.zip)", v -> escolher(REQ_TEXTURE)));
-
-                  root.addView(texto("Skin da conta offline", 22, true));
-                  mSkinName = new EditText(this);
-                  mSkinName.setHint("Seu nome no jogo (ex.: Enzo)");
-                  mSkinName.setTextColor(Color.WHITE);
-                  mSkinName.setHintTextColor(Color.LTGRAY);
-                  root.addView(mSkinName);
-                  root.addView(botao("Escolher skin PNG do celular", v -> escolher(REQ_SKIN)));
-                  root.addView(botao("Baixar skin pelo nome de usuario", v -> baixarSkin()));
-
-                  root.addView(texto("Instalado (toque para apagar)", 22, true));
-                  mList = new LinearLayout(this);
-                  mList.setOrientation(LinearLayout.VERTICAL);
-                  root.addView(mList);
-
-                  setContentView(scroll);
-                  atualizarLista();
-              }
-
-              private TextView texto(String s, int tamanho, boolean negrito) {
-                  TextView t = new TextView(this);
-                  t.setText(s);
-                  t.setTextSize(tamanho);
-                  t.setTextColor(Color.WHITE);
-                  t.setPadding(0, 28, 0, 12);
-                  if (negrito) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                  return t;
-              }
-
-              private Button botao(String s, android.view.View.OnClickListener clique) {
-                  Button b = new Button(this);
-                  b.setText(s);
-                  b.setAllCaps(false);
-                  b.setTextSize(17);
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                          ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                  lp.setMargins(0, 10, 0, 10);
-                  b.setLayoutParams(lp);
-                  b.setOnClickListener(clique);
-                  return b;
-              }
-
-              private void escolher(int codigo) {
-                  Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                  i.addCategory(Intent.CATEGORY_OPENABLE);
-                  i.setType("*/*");
-                  startActivityForResult(i, codigo);
-              }
-
-              private String nomeDoArquivo(Uri uri) {
-                  try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
-                      if (c != null && c.moveToFirst()) {
-                          int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                          if (idx >= 0) return c.getString(idx);
-                      }
-                  } catch (Throwable ignored) {}
-                  return "arquivo_" + System.currentTimeMillis();
-              }
-
-              @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
-                  if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
-                  Uri uri = data.getData();
-                  String nome = nomeDoArquivo(uri);
-                  if (requestCode == REQ_SKIN) {
-                      String usuario = nomeUsuario();
-                      if (usuario == null) return;
-                      new Thread(() -> {
-                          try (InputStream in = getContentResolver().openInputStream(uri)) {
-                              salvarSkin(usuario, lerTudo(in));
-                          } catch (Throwable e) {
-                              aviso("Nao consegui salvar a skin: " + e.getMessage());
+                          marker.writeText(installed.joinToString("\n"))
+                      } else if (marker.exists()) {
+                          marker.readLines().forEach { line ->
+                              if (line.isNotBlank()) File(gameDir, line).delete()
                           }
-                      }).start();
-                      return;
-                  }
-                  String pasta = requestCode == REQ_MOD ? "mods"
-                          : requestCode == REQ_SHADER ? "shaderpacks" : "resourcepacks";
-                  new Thread(() -> {
-                      try {
-                          File destino = new File(gameDir(), pasta);
-                          destino.mkdirs();
-                          File alvo = new File(destino, nome);
-                          try (InputStream in = getContentResolver().openInputStream(uri);
-                               OutputStream out = new FileOutputStream(alvo)) {
-                              byte[] buf = new byte[8192]; int n;
-                              while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                          }
-                          aviso("Colocado em " + pasta + ": " + nome);
-                      } catch (Throwable e) {
-                          aviso("Erro ao copiar: " + e.getMessage());
-                      }
-                      runOnUiThread(this::atualizarLista);
-                  }).start();
-              }
-
-              private String nomeUsuario() {
-                  String usuario = mSkinName.getText().toString().trim();
-                  if (usuario.isEmpty()) {
-                      Toast.makeText(this, "Digite seu nome no jogo primeiro", Toast.LENGTH_LONG).show();
-                      return null;
-                  }
-                  return usuario.replaceAll("[^A-Za-z0-9_]", "_");
-              }
-
-              private byte[] lerTudo(InputStream in) throws Exception {
-                  java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-                  byte[] buf = new byte[8192]; int n;
-                  while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                  return bos.toByteArray();
-              }
-
-              private void baixarSkin() {
-                  String usuario = nomeUsuario();
-                  if (usuario == null) return;
-                  new Thread(() -> {
-                      try {
-                          // mineskin.eu e o servico que o proprio Mojo usa para a cara da conta
-                          URL url = new URL("https://mineskin.eu/skin/" + usuario);
-                          try (InputStream in = url.openStream()) {
-                              salvarSkin(usuario, lerTudo(in));
-                          }
-                      } catch (Throwable e) {
-                          aviso("Nao achei skin para esse nome (ou sem internet)");
-                      }
-                  }).start();
-              }
-
-              private void salvarSkin(String usuario, byte[] png) throws Exception {
-                  Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
-                  if (bmp == null) { aviso("Esse arquivo nao e uma skin PNG valida"); return; }
-                  File skins = new File(gameDir(), "skins");
-                  skins.mkdirs();
-                  try (FileOutputStream out = new FileOutputStream(new File(skins, usuario + ".png"))) {
-                      out.write(png);
-                  }
-                  // Cara da conta no launcher (mesmo formato que o Mojo usa)
-                  try {
-                      Bitmap face = new SkinHeadRenderer().render(100, bmp);
-                      if (face != null && Tools.DIR_CACHE != null) {
-                          File cache = Tools.DIR_CACHE;
-                          cache.mkdirs();
-                          // profileId da conta local e zeros; authType LOCAL
-                          File faceFile = new File(cache, "skin-face-00000000-0000-0000-0000-000000000000-LOCAL.webp");
-                          try (FileOutputStream out = new FileOutputStream(faceFile)) {
-                              face.compress(Bitmap.CompressFormat.WEBP, 90, out);
-                          }
-                      }
-                  } catch (Throwable ignored) {}
-                  aviso("Skin salva para " + usuario + "!");
-              }
-
-              private void atualizarLista() {
-                  if (mList == null) return;
-                  mList.removeAllViews();
-                  for (String pasta : new String[]{"mods", "shaderpacks", "resourcepacks", "skins"}) {
-                      File dir = new File(gameDir(), pasta);
-                      File[] arquivos = dir.listFiles();
-                      mList.addView(texto(pasta + ":", 17, true));
-                      if (arquivos == null || arquivos.length == 0) {
-                          mList.addView(texto("  (vazio)", 15, false));
-                          continue;
-                      }
-                      Arrays.sort(arquivos);
-                      for (File f : arquivos) {
-                          if (!f.isFile()) continue;
-                          Button b = botao("  " + f.getName(), v -> confirmarApagar(f));
-                          b.setTextAlignment(android.view.View.TEXT_ALIGNMENT_TEXT_START);
-                          mList.addView(b);
+                          marker.delete()
                       }
                   }
-              }
-
-              private void confirmarApagar(File f) {
-                  new AlertDialog.Builder(this)
-                          .setTitle("Apagar?")
-                          .setMessage(f.getName())
-                          .setPositiveButton("Apagar", (d, w) -> {
-                              f.delete();
-                              atualizarLista();
-                          })
-                          .setNegativeButton("Cancelar", null)
-                          .show();
-              }
-
-              private void aviso(String msg) {
-                  runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
               }
           }
-          '''
-          destino_java = java / "pyramid/PyramidModsActivity.java"
-          destino_java.parent.mkdir(parents=True, exist_ok=True)
-          destino_java.write_text(activity_java)
-          print("activity criada")
+          ''')
+          print("PyramidMods.kt criado")
 
-          # 5) Registrar no AndroidManifest (antes de </application>)
-          patch(app / "src/main/AndroidManifest.xml",
-                "    </application>",
-                '        <activity\n'
-                '            android:name=".pyramid.PyramidModsActivity"\n'
-                '            android:exported="false"\n'
-                '            android:label="Mods, Shaders e Texturas" />\n'
-                "    </application>")
+          lg = java / "com/matheustgp/brasillauncher/launch/LaunchGame.kt"
+          patch(lg, "        private fun preLaunchChecked(context: Context, version: Version) {",
+                "        private fun preLaunchChecked(context: Context, version: Version) {\n"
+                "            com.matheustgp.brasillauncher.pyramid.PyramidMods.beforeLaunch(context, version)")
 
-          # 6) Botao no menu principal: logo abaixo de custom_control_button (visivel no retrato,
-          #    sem precisar rolar); install_jar_button passa a ficar abaixo dele. Nos dois layouts.
-          for _layout in ("layout/fragment_launcher.xml", "layout-land/fragment_launcher.xml"):
-              _p = res / _layout
-              _s = _p.read_text()
-              _old = ('android:id="@+id/install_jar_button"')
-              assert _old in _s, _layout
-              # insere o botao novo antes do install_jar_button
-              _btn = ('<com.kdt.mcgui.LauncherMenuButton\n'
-                      '\t\t\t\tandroid:id="@+id/pyramid_mods_button"\n'
-                      '\t\t\t\tstyle="@style/LauncherMenuButton.Universal"\n'
-                      '\t\t\t\tandroid:layout_width="match_parent"\n'
-                      '\t\t\t\tandroid:drawableStart="@drawable/ic_px_folder"\n'
-                      '\t\t\t\tandroid:text="Mods, Shaders e Texturas"\n'
-                      '\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/custom_control_button" />\n\n'
-                      '\t\t\t')
-              _s = _s.replace('<com.kdt.mcgui.LauncherMenuButton\n\t\t\t\tandroid:id="@+id/install_jar_button"',
-                              _btn + '<com.kdt.mcgui.LauncherMenuButton\n\t\t\t\tandroid:id="@+id/install_jar_button"', 1)
-              if 'pyramid_mods_button' not in _s:  # layout-land usa espacos
-                  _s = _p.read_text()
-                  _btn_land = ('<com.kdt.mcgui.LauncherMenuButton\n'
-                               '                android:id="@+id/pyramid_mods_button"\n'
-                               '                style="@style/LauncherMenuButton.Universal"\n'
-                               '                android:layout_width="match_parent"\n'
-                               '                android:drawableStart="@drawable/ic_px_folder"\n'
-                               '                android:text="Mods, Shaders e Texturas"\n'
-                               '                app:layout_constraintTop_toBottomOf="@id/custom_control_button"/>\n\n'
-                               '            ')
-                  _s = _s.replace('<com.kdt.mcgui.LauncherMenuButton\n                android:id="@+id/install_jar_button"',
-                                  _btn_land + '<com.kdt.mcgui.LauncherMenuButton\n                android:id="@+id/install_jar_button"', 1)
-              assert 'pyramid_mods_button' in _s, _layout
-              # install_jar_button agora fica abaixo do botao novo
-              assert 'app:layout_constraintTop_toBottomOf="@id/custom_control_button"' in _s
-              _s = _s.replace('android:text="@string/main_install_jar_file"\n\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/custom_control_button"',
-                              'android:text="@string/main_install_jar_file"\n\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/pyramid_mods_button"', 1)
-              _s = _s.replace('android:text="@string/main_install_jar_file"\n                app:layout_constraintTop_toBottomOf="@id/custom_control_button"',
-                              'android:text="@string/main_install_jar_file"\n                app:layout_constraintTop_toBottomOf="@id/pyramid_mods_button"', 1)
-              _p.write_text(_s)
-              print("botao mods ok:", _layout)
-
-          patch(java / "fragments/MainMenuFragment.java",
-                "        mOpenDirectoryButton.setOnClickListener((v)-> openGameDirectory(v.getContext()));",
-                "        mOpenDirectoryButton.setOnClickListener((v)-> openGameDirectory(v.getContext()));\n"
-                "        Button mPyramidModsButton = view.findViewById(R.id.pyramid_mods_button);\n"
-                "        if (mPyramidModsButton != null) mPyramidModsButton.setOnClickListener(v ->\n"
-                "                startActivity(new Intent(requireContext(), git.artdeell.mojo.pyramid.PyramidModsActivity.class)));")
-
-          # 7) Primeira abertura: copiar mods/shader do APK (depois do unpackRuntime)
-          patch(java / "MojoApplication.java",
-                "AsyncAssetManager.unpackRuntime(getAssets());",
-                "AsyncAssetManager.unpackRuntime(getAssets());\n"
-                "\t\t\tnew Thread(() -> git.artdeell.mojo.pyramid.PyramidModsActivity.installBundled(this)).start();")
-
-
-          # 8) Tema verde (grama) e marrom (terra)
-          _colors = res / "values/colors.xml"
-          _c = _colors.read_text()
-          for _old, _new in [
-              ("#91dffb", "#6abe30"),   # minebutton_color: verde grama (botao JOGAR)
-              ("#2a2a2a", "#5b4128"),   # minebutton_secondary: marrom terra
-              ("#181818", "#1c2416"),   # background_app: verde bem escuro
-              ("#464646", "#4a5d33"),   # background_overlay/divider: verde musgo
-              ("#242424", "#2e2117"),   # status bar: marrom escuro
-              ("#232323", "#3a2a1c"),   # bottom bar: marrom terra escuro
-              ("#B2B2B2", "#cbbfa8"),   # secondary_text: bege (legivel no fundo escuro)
-          ]:
-              assert _old in _c, _old
-              _c = _c.replace(_old, _new)
-          _colors.write_text(_c)
-          print("tema verde/marrom ok")
-          # tela de mods no mesmo tema (fundo marrom escuro, botoes verdes)
-          patch(java / "pyramid/PyramidModsActivity.java",
-                "root.setBackgroundColor(Color.rgb(16, 40, 22));",
-                "root.setBackgroundColor(Color.rgb(46, 33, 23));")
-          patch(java / "pyramid/PyramidModsActivity.java",
-                "        b.setAllCaps(false);",
-                "        b.setAllCaps(false);\n        b.setBackgroundColor(Color.rgb(74, 124, 42));\n        b.setTextColor(Color.WHITE);")
-
-          # 9) Java pronto: alem do JRE 8 embutido (o certo pra 1.16.5), embute o JRE 17
-          #    (components/jre-new, onde o NewJREUtil procura) pra nao depender de download.
-          patch(app / "build.gradle",
-                'registrar.jreRuntimeDependency 8, "components/jre"',
-                'registrar.jreRuntimeDependency 8, "components/jre"\n\t\t\tregistrar.jreRuntimeDependency 17, "components/jre-new"')
-
-          # 10) Skin offline dentro do jogo (truque do Zalith): servidor Yggdrasil local
-          skin_server_java = r'''package git.artdeell.mojo.pyramid;
-
-          import android.util.Base64;
-          import android.util.Log;
-
-          import java.io.BufferedReader;
-          import java.io.ByteArrayOutputStream;
-          import java.io.File;
-          import java.io.FileInputStream;
-          import java.io.InputStream;
-          import java.io.InputStreamReader;
-          import java.io.OutputStream;
-          import java.net.ServerSocket;
-          import java.net.Socket;
-          import java.nio.charset.StandardCharsets;
-          import java.security.KeyPair;
-          import java.security.KeyPairGenerator;
-          import java.security.MessageDigest;
-          import java.security.Signature;
-          import java.util.UUID;
-
-          import git.artdeell.mojo.Tools;
-          import git.artdeell.mojo.authenticator.AuthType;
-          import git.artdeell.mojo.authenticator.accounts.Account;
-          import git.artdeell.mojo.instances.Instance;
-          import git.artdeell.mojo.instances.Instances;
-
-          /**
-           * Pyramid Launcher: servidor Yggdrasil local para a skin da conta offline
-           * aparecer dentro do jogo, do mesmo jeito que o Zalith Launcher 2 faz
-           * (OfflineYggdrasilServer, GPL-3.0, referencia HMCL): sobe um servidor HTTP
-           * em localhost servindo o perfil/textura e o jogo e lancado com o
-           * authlib-injector (que o Mojo ja traz para o Ely.by) apontando para ele.
-           * Base: Mojo Launcher (LGPL-3.0).
-           */
-          public class PyramidSkinServer {
-              private static final String TAG = "PyramidSkin";
-              private static PyramidSkinServer sInstance;
-
-              private final KeyPair mKeyPair;
-              private ServerSocket mSocket;
-              private String mName;
-              private String mUuid;
-              private byte[] mSkinPng;
-              private String mSkinHash;
-
-              private PyramidSkinServer() throws Exception {
-                  KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
-                  gen.initialize(2048);
-                  mKeyPair = gen.generateKeyPair();
-              }
-
-              /**
-               * Se a conta for LOCAL e houver skin salva (skins/<nome>.png na pasta do
-               * jogo), sobe o servidor e ajusta o UUID da conta para o UUID offline
-               * padrao. Chamar antes de montar os argumentos do jogo.
-               */
-              public static synchronized void prepare(Account account, Instance instance) {
-                  try {
-                      if (account == null || account.authType != AuthType.LOCAL) return;
-                      File skin = findSkin(account.username, instance);
-                      if (skin == null) return;
-                      byte[] png = readAll(skin);
-                      if (png == null || png.length == 0) return;
-                      if (sInstance == null) sInstance = new PyramidSkinServer();
-                      sInstance.mName = account.username;
-                      sInstance.mUuid = UUID.nameUUIDFromBytes(
-                              ("OfflinePlayer:" + account.username).getBytes(StandardCharsets.UTF_8))
-                              .toString().replace("-", "");
-                      sInstance.mSkinPng = png;
-                      sInstance.mSkinHash = sha256(png);
-                      account.profileId = sInstance.mUuid;
-                      sInstance.start();
-                      Log.i(TAG, "Skin offline pronta para " + account.username
-                              + " em http://localhost:" + sInstance.port());
-                  } catch (Throwable e) {
-                      Log.w(TAG, "Falha ao preparar skin offline", e);
-                  }
-              }
-
-              /** URL para o authlib-injector, ou null se nao houver skin offline ativa. */
-              public static synchronized String injectorUrl() {
-                  if (sInstance == null || sInstance.mSocket == null || sInstance.mSocket.isClosed())
-                      return null;
-                  return "http://localhost:" + sInstance.port();
-              }
-
-              private int port() {
-                  return mSocket.getLocalPort();
-              }
-
-              private static File findSkin(String username, Instance instance) {
-                  String rel = "skins/" + username + ".png";
-                  File[] bases = new File[]{
-                          instance != null ? instance.getGameDirectory() : null,
-                          Instances.SHARED_DATA_DIRECTORY,
-                          Tools.DIR_GAME_NEW != null ? new File(Tools.DIR_GAME_NEW) : null,
-                  };
-                  for (File base : bases) {
-                      if (base == null) continue;
-                      File f = new File(base, rel);
-                      if (f.isFile()) return f;
-                  }
-                  return null;
-              }
-
-              private synchronized void start() throws Exception {
-                  if (mSocket != null && !mSocket.isClosed()) return;
-                  mSocket = new ServerSocket(0);
-                  Thread t = new Thread(() -> {
-                      while (mSocket != null && !mSocket.isClosed()) {
-                          try {
-                              Socket client = mSocket.accept();
-                              new Thread(() -> handle(client)).start();
-                          } catch (Throwable e) {
-                              if (mSocket != null && !mSocket.isClosed())
-                                  Log.w(TAG, "accept falhou", e);
-                          }
-                      }
-                  }, "PyramidSkinServer");
-                  t.setDaemon(true);
-                  t.start();
-              }
-
-              private void handle(Socket client) {
-                  try {
-                      client.setSoTimeout(10000);
-                      InputStream in = client.getInputStream();
-                      BufferedReader reader = new BufferedReader(
-                              new InputStreamReader(in, StandardCharsets.UTF_8));
-                      String requestLine = reader.readLine();
-                      if (requestLine == null) { client.close(); return; }
-                      String[] parts = requestLine.split(" ");
-                      String method = parts.length > 0 ? parts[0] : "";
-                      String path = parts.length > 1 ? parts[1] : "/";
-                      int contentLength = 0;
-                      String line;
-                      while ((line = reader.readLine()) != null && !line.isEmpty()) {
-                          if (line.toLowerCase().startsWith("content-length:"))
-                              contentLength = Integer.parseInt(line.substring(15).trim());
-                      }
-                      String body = "";
-                      if (contentLength > 0) {
-                          char[] buf = new char[contentLength];
-                          int read = 0;
-                          while (read < contentLength) {
-                              int n = reader.read(buf, read, contentLength - read);
-                              if (n < 0) break;
-                              read += n;
-                          }
-                          body = new String(buf, 0, read);
-                      }
-                      OutputStream out = client.getOutputStream();
-                      route(method, path, body, out);
-                      out.flush();
-                      client.close();
-                  } catch (Throwable e) {
-                      Log.w(TAG, "erro atendendo requisicao", e);
-                      try { client.close(); } catch (Throwable ignored) {}
-                  }
-              }
-
-              private void route(String method, String path, String body, OutputStream out) throws Exception {
-                  String clean = path.split("\\?")[0];
-                  if (clean.equals("/") || clean.isEmpty()) {
-                      respond(out, 200, "application/json", rootJson().getBytes(StandardCharsets.UTF_8));
-                  } else if (clean.equals("/status")) {
-                      respond(out, 200, "application/json",
-                              "{\"user.count\":1,\"token.count\":0}".getBytes(StandardCharsets.UTF_8));
-                  } else if (clean.equals("/api/profiles/minecraft") && method.equals("POST")) {
-                      String json = body.toLowerCase().contains(("\"" + mName + "\"").toLowerCase())
-                              ? "[{\"id\":\"" + mUuid + "\",\"name\":\"" + mName + "\"}]" : "[]";
-                      respond(out, 200, "application/json", json.getBytes(StandardCharsets.UTF_8));
-                  } else if (clean.equals("/sessionserver/session/minecraft/hasJoined")) {
-                      String user = queryParam(path, "username");
-                      String json = user != null && user.equalsIgnoreCase(mName)
-                              ? profileJson(mUuid) : "{}";
-                      respond(out, 200, "application/json", json.getBytes(StandardCharsets.UTF_8));
-                  } else if (clean.equals("/sessionserver/session/minecraft/join")) {
-                      respond(out, 204, "text/plain", new byte[0]);
-                  } else if (clean.startsWith("/sessionserver/session/minecraft/profile/")) {
-                      String uuid = clean.substring(clean.lastIndexOf('/') + 1).replace("-", "");
-                      String json = uuid.equalsIgnoreCase(mUuid) ? profileJson(mUuid) : "{}";
-                      respond(out, 200, "application/json", json.getBytes(StandardCharsets.UTF_8));
-                  } else if (clean.startsWith("/textures/")) {
-                      String hash = clean.substring("/textures/".length());
-                      if (hash.equals(mSkinHash)) {
-                          respond(out, 200, "image/png", mSkinPng);
-                      } else {
-                          respond(out, 404, "text/plain", new byte[0]);
-                      }
-                  } else {
-                      respond(out, 404, "application/json", "{}".getBytes(StandardCharsets.UTF_8));
-                  }
-              }
-
-              private String rootJson() {
-                  String pem = "-----BEGIN PUBLIC KEY-----\n"
-                          + Base64.encodeToString(mKeyPair.getPublic().getEncoded(), Base64.NO_WRAP)
-                          + "\n-----END PUBLIC KEY-----";
-                  return "{\"skinDomains\":[\"127.0.0.1\",\"localhost\"],"
-                          + "\"meta\":{\"serverName\":\"Pyramid_Offline\","
-                          + "\"implementationName\":\"Pyramid Launcher\","
-                          + "\"implementationVersion\":\"2.1\","
-                          + "\"feature.non_email_login\":true},"
-                          + "\"signaturePublickey\":\"" + pem.replace("\n", "\\n") + "\"}";
-              }
-
-              private String profileJson(String uuid) throws Exception {
-                  String textures = "{\"timestamp\":" + System.currentTimeMillis()
-                          + ",\"profileId\":\"" + uuid + "\""
-                          + ",\"profileName\":\"" + mName + "\""
-                          + ",\"textures\":{\"SKIN\":{\"url\":\"http://localhost:" + port()
-                          + "/textures/" + mSkinHash + "\"}}}";
-                  String encoded = Base64.encodeToString(
-                          textures.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-                  Signature sig = Signature.getInstance("SHA1withRSA");
-                  sig.initSign(mKeyPair.getPrivate());
-                  sig.update(encoded.getBytes(StandardCharsets.UTF_8));
-                  String signature = Base64.encodeToString(sig.sign(), Base64.NO_WRAP);
-                  return "{\"id\":\"" + uuid + "\",\"name\":\"" + mName + "\","
-                          + "\"properties\":[{\"name\":\"textures\",\"value\":\"" + encoded
-                          + "\",\"signature\":\"" + signature + "\"}]}";
-              }
-
-              private static String queryParam(String path, String key) {
-                  int q = path.indexOf('?');
-                  if (q < 0) return null;
-                  for (String pair : path.substring(q + 1).split("&")) {
-                      String[] kv = pair.split("=", 2);
-                      if (kv.length == 2 && kv[0].equals(key)) {
-                          try {
-                              return java.net.URLDecoder.decode(kv[1], "UTF-8");
-                          } catch (Throwable e) {
-                              return kv[1];
-                          }
-                      }
-                  }
-                  return null;
-              }
-
-              private static void respond(OutputStream out, int code, String type, byte[] body)
-                      throws Exception {
-                  String status = code == 200 ? "OK" : code == 204 ? "No Content" : "Not Found";
-                  String head = "HTTP/1.1 " + code + " " + status + "\r\n"
-                          + "Content-Type: " + type + "\r\n"
-                          + "Content-Length: " + body.length + "\r\n"
-                          + "Cache-Control: max-age=2592000, public\r\n"
-                          + "Connection: close\r\n\r\n";
-                  out.write(head.getBytes(StandardCharsets.UTF_8));
-                  out.write(body);
-              }
-
-              private static byte[] readAll(File f) throws Exception {
-                  try (InputStream in = new FileInputStream(f);
-                       ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-                      byte[] buf = new byte[8192];
-                      int n;
-                      while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                      return bos.toByteArray();
-                  }
-              }
-
-              private static String sha256(byte[] data) throws Exception {
-                  byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
-                  StringBuilder sb = new StringBuilder();
-                  for (byte b : digest) sb.append(String.format("%02x", b));
-                  return sb.toString();
-              }
-          }
-          '''
-          (java / "pyramid/PyramidSkinServer.java").write_text(skin_server_java)
-          print("servidor de skin criado")
-
-          # GameRunner: preparar a skin antes dos argumentos e apontar o authlib-injector
-          # (que o Mojo ja traz) para o servidor local quando a conta for LOCAL com skin.
-          patch(java / "utils/jre/GameRunner.java",
-                "        if(!performAuthPing(activity, account)) account = account.toLocal();",
-                "        if(!performAuthPing(activity, account)) account = account.toLocal();\n"
-                "        git.artdeell.mojo.pyramid.PyramidSkinServer.prepare(account, instance);")
-          patch(java / "utils/jre/GameRunner.java",
-                """    private static void addAuthlibInjectorArgs(List<String> javaArgList, Account account) {
-                  String injectorUrl = account.authType.injectorUrl;
-                  if(injectorUrl == null) return;""",
-                """    private static void addAuthlibInjectorArgs(List<String> javaArgList, Account account) {
-                  String injectorUrl = account.authType.injectorUrl;
-                  if(injectorUrl == null)
-                      injectorUrl = git.artdeell.mojo.pyramid.PyramidSkinServer.injectorUrl();
-                  if(injectorUrl == null) return;
-                  javaArgList.add("-Dauthlibinjector.side=client");""")
-
-          print("Pyramid (Mojo) aplicado")
+          print("Pyramid v3 aplicado")
           PYEOF
       - name: Baixar mods e shader 1.16.5
         run: |
           python3 - <<'PYEOF'
           import json, urllib.request, urllib.parse, os
           def get(url):
-              req=urllib.request.Request(url, headers={"User-Agent":"PyramidLauncher/2.1"})
+              req = urllib.request.Request(url, headers={"User-Agent": "PyramidLauncher/3.0"})
               return json.load(urllib.request.urlopen(req, timeout=60))
-          base="base/app_mojo/src/main/assets/pyramid"
-          os.makedirs(base+"/mods",exist_ok=True); os.makedirs(base+"/shaderpacks",exist_ok=True)
-          def baixar(slug,pasta,loaders='["fabric"]'):
-              q=urllib.parse.urlencode({"loaders":loaders,"game_versions":'["1.16.5"]'})
-              vs=get(f"https://api.modrinth.com/v2/project/{slug}/version?{q}")
-              if not vs: print(slug,"nada"); return
-              f=vs[0]["files"][0]
+          base = "base/BrasilLauncher/src/main/assets/pyramid"
+          os.makedirs(base + "/mods", exist_ok=True)
+          os.makedirs(base + "/shaderpacks", exist_ok=True)
+          def baixar(slug, pasta, loaders='["fabric"]'):
+              q = urllib.parse.urlencode({"loaders": loaders, "game_versions": '["1.16.5"]'})
+              vs = get(f"https://api.modrinth.com/v2/project/{slug}/version?{q}")
+              if not vs:
+                  print(slug, "nada"); return
+              f = vs[0]["files"][0]
               urllib.request.urlretrieve(f["url"], f"{base}/{pasta}/{f['filename']}")
-              print("baixado",f["filename"])
-          for s in ["sodium","iris","fabric-api","lithium"]:
-              baixar(s,"mods")
-          baixar("makeup-breezy-shaders","shaderpacks",'["iris"]')
+              print("baixado", f["filename"])
+          for s in ["sodium", "iris", "fabric-api", "lithium"]:
+              baixar(s, "mods")
+          baixar("makeup-breezy-shaders", "shaderpacks", '["iris"]')
           PYEOF
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.5"
-      - name: JDK 17
+      - name: JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - name: Compilar APK debug (full)
+          java-version: "21"
+      - name: Gradle (cache)
+        uses: gradle/actions/setup-gradle@v4
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.3.13750724"
+      - name: Jars do LWJGL
         working-directory: base
-        run: gradle :app_mojo:assembleFullDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew :jre_lwjgl3glfw:lwjgl-3.3.3:jar :jre_lwjgl3glfw:lwjgl-3.4.1:jar --no-daemon
+      - name: Compilar APK debug arm64
+        working-directory: base
+        run: ./gradlew :BrasilLauncher:assembleDebug -Darch=arm64 --no-daemon
       - name: Publicar APK na release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.1-teste
-          name: Pyramid Launcher 2.1 Mojo (teste)
+          tag_name: v3.0-teste
+          name: Pyramid Launcher 3.0 Brasil (teste)
           body: |
-            Pyramid Launcher - launcher de Minecraft Java baseado no Mojo Launcher (LGPL-3.0, fork do PojavLauncher).
-            Creditos e licenca do Mojo Launcher mantidos no codigo-fonte.
-            Conta Microsoft, offline e Ely.by. Tela "Mods, Shaders e Texturas" para adicionar .jar/.zip e skin offline (PNG ou nome) que aparece dentro do jogo (servidor local estilo Zalith). Tema verde e marrom. Java 8 e 17 embutidos (1.16.5 usa o 8).
-            Mods 1.16.5 prontos: Sodium, Iris, Lithium, Fabric API + shader leve MakeUp Breezy.
-          files: base/app_mojo/build/outputs/apk/full/debug/*.apk
+            Pyramid Launcher 3.0 - baseado no BrasilLauncher (GPL-3.0, por MatheusTGP; creditos e licenca mantidos).
+            Foto de fundo terra e grama, icone triangulo verde, tema verde.
+            Otimizado: renderizador Auto (MobileGlues), resolucao 80%, RAM 3 GB em aparelho com 6 GB+, options.txt leve.
+            Mods 1.16.5 prontos (Sodium, Iris, Lithium, Fabric API + shader MakeUp Breezy): entram so ao abrir Fabric 1.16.5 e saem ao abrir outra versao.
+          files: base/BrasilLauncher/build/outputs/apk/debug/*.apk
