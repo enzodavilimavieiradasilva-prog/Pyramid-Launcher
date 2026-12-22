@@ -61,7 +61,7 @@ jobs:
                   val iris = java.io.File(mc, "config/iris.properties")
                   if (!iris.exists()) {
                       iris.parentFile?.mkdirs()
-                      iris.writeText("enableShaders=true\nshaderPack=MakeUp-Breezy-1.0.1.zip\n")
+                      iris.writeText("enableShaders=true\\nshaderPack=MakeUp-Breezy-1.0.1.zip\\n")
                   }
               }
           """,1)
