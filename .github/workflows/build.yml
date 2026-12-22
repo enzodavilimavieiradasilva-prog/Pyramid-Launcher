@@ -35,6 +35,9 @@ jobs:
         run: |
           pip install -q pillow
           python3 - base <<'PYEOF'
+          #!/usr/bin/env python3
+          # Pyramid Launcher (base Mojo Launcher, LGPL-3.0) - aplica rebrand + tela de mods/shaders/texturas + skin offline.
+          # Uso: python3 pyramid_mojo_patch.py [pasta_raiz_do_mojo]
           import sys
           from pathlib import Path
 
@@ -415,17 +418,45 @@ jobs:
                 '            android:label="Mods, Shaders e Texturas" />\n'
                 "    </application>")
 
-          # 6) Botao no menu principal: layout (depois do open_files_button) + clique no fragment
-          patch(res / "layout/fragment_launcher.xml",
-                'app:layout_constraintTop_toBottomOf="@id/share_logs_button" />',
-                'app:layout_constraintTop_toBottomOf="@id/share_logs_button" />\n\n'
-                '\t\t\t<com.kdt.mcgui.LauncherMenuButton\n'
-                '\t\t\t\tandroid:id="@+id/pyramid_mods_button"\n'
-                '\t\t\t\tstyle="@style/LauncherMenuButton.Universal"\n'
-                '\t\t\t\tandroid:layout_width="match_parent"\n'
-                '\t\t\t\tandroid:drawableStart="@drawable/ic_px_folder"\n'
-                '\t\t\t\tandroid:text="Mods, Shaders e Texturas"\n'
-                '\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/open_files_button" />')
+          # 6) Botao no menu principal: logo abaixo de custom_control_button (visivel no retrato,
+          #    sem precisar rolar); install_jar_button passa a ficar abaixo dele. Nos dois layouts.
+          for _layout in ("layout/fragment_launcher.xml", "layout-land/fragment_launcher.xml"):
+              _p = res / _layout
+              _s = _p.read_text()
+              _old = ('android:id="@+id/install_jar_button"')
+              assert _old in _s, _layout
+              # insere o botao novo antes do install_jar_button
+              _btn = ('<com.kdt.mcgui.LauncherMenuButton\n'
+                      '\t\t\t\tandroid:id="@+id/pyramid_mods_button"\n'
+                      '\t\t\t\tstyle="@style/LauncherMenuButton.Universal"\n'
+                      '\t\t\t\tandroid:layout_width="match_parent"\n'
+                      '\t\t\t\tandroid:drawableStart="@drawable/ic_px_folder"\n'
+                      '\t\t\t\tandroid:text="Mods, Shaders e Texturas"\n'
+                      '\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/custom_control_button" />\n\n'
+                      '\t\t\t')
+              _s = _s.replace('<com.kdt.mcgui.LauncherMenuButton\n\t\t\t\tandroid:id="@+id/install_jar_button"',
+                              _btn + '<com.kdt.mcgui.LauncherMenuButton\n\t\t\t\tandroid:id="@+id/install_jar_button"', 1)
+              if 'pyramid_mods_button' not in _s:  # layout-land usa espacos
+                  _s = _p.read_text()
+                  _btn_land = ('<com.kdt.mcgui.LauncherMenuButton\n'
+                               '                android:id="@+id/pyramid_mods_button"\n'
+                               '                style="@style/LauncherMenuButton.Universal"\n'
+                               '                android:layout_width="match_parent"\n'
+                               '                android:drawableStart="@drawable/ic_px_folder"\n'
+                               '                android:text="Mods, Shaders e Texturas"\n'
+                               '                app:layout_constraintTop_toBottomOf="@id/custom_control_button"/>\n\n'
+                               '            ')
+                  _s = _s.replace('<com.kdt.mcgui.LauncherMenuButton\n                android:id="@+id/install_jar_button"',
+                                  _btn_land + '<com.kdt.mcgui.LauncherMenuButton\n                android:id="@+id/install_jar_button"', 1)
+              assert 'pyramid_mods_button' in _s, _layout
+              # install_jar_button agora fica abaixo do botao novo
+              assert 'app:layout_constraintTop_toBottomOf="@id/custom_control_button"' in _s
+              _s = _s.replace('android:text="@string/main_install_jar_file"\n\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/custom_control_button"',
+                              'android:text="@string/main_install_jar_file"\n\t\t\t\tapp:layout_constraintTop_toBottomOf="@id/pyramid_mods_button"', 1)
+              _s = _s.replace('android:text="@string/main_install_jar_file"\n                app:layout_constraintTop_toBottomOf="@id/custom_control_button"',
+                              'android:text="@string/main_install_jar_file"\n                app:layout_constraintTop_toBottomOf="@id/pyramid_mods_button"', 1)
+              _p.write_text(_s)
+              print("botao mods ok:", _layout)
 
           patch(java / "fragments/MainMenuFragment.java",
                 "        mOpenDirectoryButton.setOnClickListener((v)-> openGameDirectory(v.getContext()));",
@@ -440,6 +471,329 @@ jobs:
                 "AsyncAssetManager.unpackRuntime(getAssets());\n"
                 "\t\t\tnew Thread(() -> git.artdeell.mojo.pyramid.PyramidModsActivity.installBundled(this)).start();")
 
+
+          # 8) Tema verde (grama) e marrom (terra)
+          _colors = res / "values/colors.xml"
+          _c = _colors.read_text()
+          for _old, _new in [
+              ("#91dffb", "#6abe30"),   # minebutton_color: verde grama (botao JOGAR)
+              ("#2a2a2a", "#5b4128"),   # minebutton_secondary: marrom terra
+              ("#181818", "#1c2416"),   # background_app: verde bem escuro
+              ("#464646", "#4a5d33"),   # background_overlay/divider: verde musgo
+              ("#242424", "#2e2117"),   # status bar: marrom escuro
+              ("#232323", "#3a2a1c"),   # bottom bar: marrom terra escuro
+              ("#B2B2B2", "#cbbfa8"),   # secondary_text: bege (legivel no fundo escuro)
+          ]:
+              assert _old in _c, _old
+              _c = _c.replace(_old, _new)
+          _colors.write_text(_c)
+          print("tema verde/marrom ok")
+          # tela de mods no mesmo tema (fundo marrom escuro, botoes verdes)
+          patch(java / "pyramid/PyramidModsActivity.java",
+                "root.setBackgroundColor(Color.rgb(16, 40, 22));",
+                "root.setBackgroundColor(Color.rgb(46, 33, 23));")
+          patch(java / "pyramid/PyramidModsActivity.java",
+                "        b.setAllCaps(false);",
+                "        b.setAllCaps(false);\n        b.setBackgroundColor(Color.rgb(74, 124, 42));\n        b.setTextColor(Color.WHITE);")
+
+          # 9) Java pronto: alem do JRE 8 embutido (o certo pra 1.16.5), embute o JRE 17
+          #    (components/jre-new, onde o NewJREUtil procura) pra nao depender de download.
+          patch(app / "build.gradle",
+                'registrar.jreRuntimeDependency 8, "components/jre"',
+                'registrar.jreRuntimeDependency 8, "components/jre"\n\t\t\tregistrar.jreRuntimeDependency 17, "components/jre-new"')
+
+          # 10) Skin offline dentro do jogo (truque do Zalith): servidor Yggdrasil local
+          skin_server_java = r'''package git.artdeell.mojo.pyramid;
+
+          import android.util.Base64;
+          import android.util.Log;
+
+          import java.io.BufferedReader;
+          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.InputStream;
+          import java.io.InputStreamReader;
+          import java.io.OutputStream;
+          import java.net.ServerSocket;
+          import java.net.Socket;
+          import java.nio.charset.StandardCharsets;
+          import java.security.KeyPair;
+          import java.security.KeyPairGenerator;
+          import java.security.MessageDigest;
+          import java.security.Signature;
+          import java.util.UUID;
+
+          import git.artdeell.mojo.Tools;
+          import git.artdeell.mojo.authenticator.AuthType;
+          import git.artdeell.mojo.authenticator.accounts.Account;
+          import git.artdeell.mojo.instances.Instance;
+          import git.artdeell.mojo.instances.Instances;
+
+          /**
+           * Pyramid Launcher: servidor Yggdrasil local para a skin da conta offline
+           * aparecer dentro do jogo, do mesmo jeito que o Zalith Launcher 2 faz
+           * (OfflineYggdrasilServer, GPL-3.0, referencia HMCL): sobe um servidor HTTP
+           * em localhost servindo o perfil/textura e o jogo e lancado com o
+           * authlib-injector (que o Mojo ja traz para o Ely.by) apontando para ele.
+           * Base: Mojo Launcher (LGPL-3.0).
+           */
+          public class PyramidSkinServer {
+              private static final String TAG = "PyramidSkin";
+              private static PyramidSkinServer sInstance;
+
+              private final KeyPair mKeyPair;
+              private ServerSocket mSocket;
+              private String mName;
+              private String mUuid;
+              private byte[] mSkinPng;
+              private String mSkinHash;
+
+              private PyramidSkinServer() throws Exception {
+                  KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA");
+                  gen.initialize(2048);
+                  mKeyPair = gen.generateKeyPair();
+              }
+
+              /**
+               * Se a conta for LOCAL e houver skin salva (skins/<nome>.png na pasta do
+               * jogo), sobe o servidor e ajusta o UUID da conta para o UUID offline
+               * padrao. Chamar antes de montar os argumentos do jogo.
+               */
+              public static synchronized void prepare(Account account, Instance instance) {
+                  try {
+                      if (account == null || account.authType != AuthType.LOCAL) return;
+                      File skin = findSkin(account.username, instance);
+                      if (skin == null) return;
+                      byte[] png = readAll(skin);
+                      if (png == null || png.length == 0) return;
+                      if (sInstance == null) sInstance = new PyramidSkinServer();
+                      sInstance.mName = account.username;
+                      sInstance.mUuid = UUID.nameUUIDFromBytes(
+                              ("OfflinePlayer:" + account.username).getBytes(StandardCharsets.UTF_8))
+                              .toString().replace("-", "");
+                      sInstance.mSkinPng = png;
+                      sInstance.mSkinHash = sha256(png);
+                      account.profileId = sInstance.mUuid;
+                      sInstance.start();
+                      Log.i(TAG, "Skin offline pronta para " + account.username
+                              + " em http://localhost:" + sInstance.port());
+                  } catch (Throwable e) {
+                      Log.w(TAG, "Falha ao preparar skin offline", e);
+                  }
+              }
+
+              /** URL para o authlib-injector, ou null se nao houver skin offline ativa. */
+              public static synchronized String injectorUrl() {
+                  if (sInstance == null || sInstance.mSocket == null || sInstance.mSocket.isClosed())
+                      return null;
+                  return "http://localhost:" + sInstance.port();
+              }
+
+              private int port() {
+                  return mSocket.getLocalPort();
+              }
+
+              private static File findSkin(String username, Instance instance) {
+                  String rel = "skins/" + username + ".png";
+                  File[] bases = new File[]{
+                          instance != null ? instance.getGameDirectory() : null,
+                          Instances.SHARED_DATA_DIRECTORY,
+                          Tools.DIR_GAME_NEW != null ? new File(Tools.DIR_GAME_NEW) : null,
+                  };
+                  for (File base : bases) {
+                      if (base == null) continue;
+                      File f = new File(base, rel);
+                      if (f.isFile()) return f;
+                  }
+                  return null;
+              }
+
+              private synchronized void start() throws Exception {
+                  if (mSocket != null && !mSocket.isClosed()) return;
+                  mSocket = new ServerSocket(0);
+                  Thread t = new Thread(() -> {
+                      while (mSocket != null && !mSocket.isClosed()) {
+                          try {
+                              Socket client = mSocket.accept();
+                              new Thread(() -> handle(client)).start();
+                          } catch (Throwable e) {
+                              if (mSocket != null && !mSocket.isClosed())
+                                  Log.w(TAG, "accept falhou", e);
+                          }
+                      }
+                  }, "PyramidSkinServer");
+                  t.setDaemon(true);
+                  t.start();
+              }
+
+              private void handle(Socket client) {
+                  try {
+                      client.setSoTimeout(10000);
+                      InputStream in = client.getInputStream();
+                      BufferedReader reader = new BufferedReader(
+                              new InputStreamReader(in, StandardCharsets.UTF_8));
+                      String requestLine = reader.readLine();
+                      if (requestLine == null) { client.close(); return; }
+                      String[] parts = requestLine.split(" ");
+                      String method = parts.length > 0 ? parts[0] : "";
+                      String path = parts.length > 1 ? parts[1] : "/";
+                      int contentLength = 0;
+                      String line;
+                      while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                          if (line.toLowerCase().startsWith("content-length:"))
+                              contentLength = Integer.parseInt(line.substring(15).trim());
+                      }
+                      String body = "";
+                      if (contentLength > 0) {
+                          char[] buf = new char[contentLength];
+                          int read = 0;
+                          while (read < contentLength) {
+                              int n = reader.read(buf, read, contentLength - read);
+                              if (n < 0) break;
+                              read += n;
+                          }
+                          body = new String(buf, 0, read);
+                      }
+                      OutputStream out = client.getOutputStream();
+                      route(method, path, body, out);
+                      out.flush();
+                      client.close();
+                  } catch (Throwable e) {
+                      Log.w(TAG, "erro atendendo requisicao", e);
+                      try { client.close(); } catch (Throwable ignored) {}
+                  }
+              }
+
+              private void route(String method, String path, String body, OutputStream out) throws Exception {
+                  String clean = path.split("\\?")[0];
+                  if (clean.equals("/") || clean.isEmpty()) {
+                      respond(out, 200, "application/json", rootJson().getBytes(StandardCharsets.UTF_8));
+                  } else if (clean.equals("/status")) {
+                      respond(out, 200, "application/json",
+                              "{\"user.count\":1,\"token.count\":0}".getBytes(StandardCharsets.UTF_8));
+                  } else if (clean.equals("/api/profiles/minecraft") && method.equals("POST")) {
+                      String json = body.toLowerCase().contains(("\"" + mName + "\"").toLowerCase())
+                              ? "[{\"id\":\"" + mUuid + "\",\"name\":\"" + mName + "\"}]" : "[]";
+                      respond(out, 200, "application/json", json.getBytes(StandardCharsets.UTF_8));
+                  } else if (clean.equals("/sessionserver/session/minecraft/hasJoined")) {
+                      String user = queryParam(path, "username");
+                      String json = user != null && user.equalsIgnoreCase(mName)
+                              ? profileJson(mUuid) : "{}";
+                      respond(out, 200, "application/json", json.getBytes(StandardCharsets.UTF_8));
+                  } else if (clean.equals("/sessionserver/session/minecraft/join")) {
+                      respond(out, 204, "text/plain", new byte[0]);
+                  } else if (clean.startsWith("/sessionserver/session/minecraft/profile/")) {
+                      String uuid = clean.substring(clean.lastIndexOf('/') + 1).replace("-", "");
+                      String json = uuid.equalsIgnoreCase(mUuid) ? profileJson(mUuid) : "{}";
+                      respond(out, 200, "application/json", json.getBytes(StandardCharsets.UTF_8));
+                  } else if (clean.startsWith("/textures/")) {
+                      String hash = clean.substring("/textures/".length());
+                      if (hash.equals(mSkinHash)) {
+                          respond(out, 200, "image/png", mSkinPng);
+                      } else {
+                          respond(out, 404, "text/plain", new byte[0]);
+                      }
+                  } else {
+                      respond(out, 404, "application/json", "{}".getBytes(StandardCharsets.UTF_8));
+                  }
+              }
+
+              private String rootJson() {
+                  String pem = "-----BEGIN PUBLIC KEY-----\n"
+                          + Base64.encodeToString(mKeyPair.getPublic().getEncoded(), Base64.NO_WRAP)
+                          + "\n-----END PUBLIC KEY-----";
+                  return "{\"skinDomains\":[\"127.0.0.1\",\"localhost\"],"
+                          + "\"meta\":{\"serverName\":\"Pyramid_Offline\","
+                          + "\"implementationName\":\"Pyramid Launcher\","
+                          + "\"implementationVersion\":\"2.1\","
+                          + "\"feature.non_email_login\":true},"
+                          + "\"signaturePublickey\":\"" + pem.replace("\n", "\\n") + "\"}";
+              }
+
+              private String profileJson(String uuid) throws Exception {
+                  String textures = "{\"timestamp\":" + System.currentTimeMillis()
+                          + ",\"profileId\":\"" + uuid + "\""
+                          + ",\"profileName\":\"" + mName + "\""
+                          + ",\"textures\":{\"SKIN\":{\"url\":\"http://localhost:" + port()
+                          + "/textures/" + mSkinHash + "\"}}}";
+                  String encoded = Base64.encodeToString(
+                          textures.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+                  Signature sig = Signature.getInstance("SHA1withRSA");
+                  sig.initSign(mKeyPair.getPrivate());
+                  sig.update(encoded.getBytes(StandardCharsets.UTF_8));
+                  String signature = Base64.encodeToString(sig.sign(), Base64.NO_WRAP);
+                  return "{\"id\":\"" + uuid + "\",\"name\":\"" + mName + "\","
+                          + "\"properties\":[{\"name\":\"textures\",\"value\":\"" + encoded
+                          + "\",\"signature\":\"" + signature + "\"}]}";
+              }
+
+              private static String queryParam(String path, String key) {
+                  int q = path.indexOf('?');
+                  if (q < 0) return null;
+                  for (String pair : path.substring(q + 1).split("&")) {
+                      String[] kv = pair.split("=", 2);
+                      if (kv.length == 2 && kv[0].equals(key)) {
+                          try {
+                              return java.net.URLDecoder.decode(kv[1], "UTF-8");
+                          } catch (Throwable e) {
+                              return kv[1];
+                          }
+                      }
+                  }
+                  return null;
+              }
+
+              private static void respond(OutputStream out, int code, String type, byte[] body)
+                      throws Exception {
+                  String status = code == 200 ? "OK" : code == 204 ? "No Content" : "Not Found";
+                  String head = "HTTP/1.1 " + code + " " + status + "\r\n"
+                          + "Content-Type: " + type + "\r\n"
+                          + "Content-Length: " + body.length + "\r\n"
+                          + "Cache-Control: max-age=2592000, public\r\n"
+                          + "Connection: close\r\n\r\n";
+                  out.write(head.getBytes(StandardCharsets.UTF_8));
+                  out.write(body);
+              }
+
+              private static byte[] readAll(File f) throws Exception {
+                  try (InputStream in = new FileInputStream(f);
+                       ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+                      byte[] buf = new byte[8192];
+                      int n;
+                      while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                      return bos.toByteArray();
+                  }
+              }
+
+              private static String sha256(byte[] data) throws Exception {
+                  byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+                  StringBuilder sb = new StringBuilder();
+                  for (byte b : digest) sb.append(String.format("%02x", b));
+                  return sb.toString();
+              }
+          }
+          '''
+          (java / "pyramid/PyramidSkinServer.java").write_text(skin_server_java)
+          print("servidor de skin criado")
+
+          # GameRunner: preparar a skin antes dos argumentos e apontar o authlib-injector
+          # (que o Mojo ja traz) para o servidor local quando a conta for LOCAL com skin.
+          patch(java / "utils/jre/GameRunner.java",
+                "        if(!performAuthPing(activity, account)) account = account.toLocal();",
+                "        if(!performAuthPing(activity, account)) account = account.toLocal();\n"
+                "        git.artdeell.mojo.pyramid.PyramidSkinServer.prepare(account, instance);")
+          patch(java / "utils/jre/GameRunner.java",
+                """    private static void addAuthlibInjectorArgs(List<String> javaArgList, Account account) {
+                  String injectorUrl = account.authType.injectorUrl;
+                  if(injectorUrl == null) return;""",
+                """    private static void addAuthlibInjectorArgs(List<String> javaArgList, Account account) {
+                  String injectorUrl = account.authType.injectorUrl;
+                  if(injectorUrl == null)
+                      injectorUrl = git.artdeell.mojo.pyramid.PyramidSkinServer.injectorUrl();
+                  if(injectorUrl == null) return;
+                  javaArgList.add("-Dauthlibinjector.side=client");""")
+
           print("Pyramid (Mojo) aplicado")
           PYEOF
       - name: Baixar mods e shader 1.16.5
@@ -447,7 +801,7 @@ jobs:
           python3 - <<'PYEOF'
           import json, urllib.request, urllib.parse, os
           def get(url):
-              req=urllib.request.Request(url, headers={"User-Agent":"PyramidLauncher/2.0"})
+              req=urllib.request.Request(url, headers={"User-Agent":"PyramidLauncher/2.1"})
               return json.load(urllib.request.urlopen(req, timeout=60))
           base="base/app_mojo/src/main/assets/pyramid"
           os.makedirs(base+"/mods",exist_ok=True); os.makedirs(base+"/shaderpacks",exist_ok=True)
@@ -476,11 +830,11 @@ jobs:
       - name: Publicar APK na release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0-teste
-          name: Pyramid Launcher 2.0 Mojo (teste)
+          tag_name: v2.1-teste
+          name: Pyramid Launcher 2.1 Mojo (teste)
           body: |
             Pyramid Launcher - launcher de Minecraft Java baseado no Mojo Launcher (LGPL-3.0, fork do PojavLauncher).
             Creditos e licenca do Mojo Launcher mantidos no codigo-fonte.
-            Conta Microsoft, offline e Ely.by. Tela "Mods, Shaders e Texturas" para adicionar .jar/.zip e skin offline (PNG ou nome).
+            Conta Microsoft, offline e Ely.by. Tela "Mods, Shaders e Texturas" para adicionar .jar/.zip e skin offline (PNG ou nome) que aparece dentro do jogo (servidor local estilo Zalith). Tema verde e marrom. Java 8 e 17 embutidos (1.16.5 usa o 8).
             Mods 1.16.5 prontos: Sodium, Iris, Lithium, Fabric API + shader leve MakeUp Breezy.
           files: base/app_mojo/build/outputs/apk/full/debug/*.apk
